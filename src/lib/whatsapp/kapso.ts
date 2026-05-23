@@ -1,104 +1,123 @@
 /**
- * Kapso client wrapper.
- * Abstrae la API de Kapso detrás de una interfaz simple para que migrar a
- * Meta Cloud API directo o a otro proveedor sea un cambio aislado.
+ * Kapso client wrapper — endpoints reales según docs.kapso.ai
  *
- * Docs: https://docs.kapso.ai
+ * Endpoints clave:
+ *   Send text:  POST /meta/whatsapp/v24.0/{phoneNumberId}/messages
+ *   Auth:       X-Api-Key header
+ *   Webhook:    X-Webhook-Signature (HMAC SHA256 del raw body)
  */
 
-const KAPSO_BASE_URL = process.env.KAPSO_BASE_URL || 'https://api.kapso.ai/v1';
-const KAPSO_API_KEY = process.env.KAPSO_API_KEY;
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+const KAPSO_BASE_URL = process.env.KAPSO_BASE_URL ?? 'https://api.kapso.ai';
+const KAPSO_API_KEY  = process.env.KAPSO_API_KEY;
 
 if (!KAPSO_API_KEY && process.env.NODE_ENV === 'production') {
-  console.warn('[kapso] Missing KAPSO_API_KEY — outbound disabled');
+  console.warn('[kapso] Missing KAPSO_API_KEY — mensajes salientes desactivados');
 }
 
-export interface SendTextParams {
-  to: string;
-  text: string;
-  accountId?: string;
+// ─── Tipos del payload de webhook entrante ────────────────────────────────────
+
+export interface KapsoInboundPayload {
+  message: {
+    id: string;                      // wamid.xxx — ID único del mensaje
+    timestamp: string;               // Unix epoch string
+    type: 'text' | 'image' | 'audio' | 'document' | 'video';
+    from: string;                    // teléfono del cliente (sin +)
+    text?: { body: string };         // solo en type === 'text'
+    kapso?: {
+      content?: string;              // texto plano del mensaje
+    };
+  };
+  conversation: {
+    id: string;
+    phone_number: string;
+    kapso?: {
+      contact_name?: string;
+    };
+  };
+  phone_number_id: string;           // ID del número de WA del negocio → kapso_account_id
+  is_new_conversation?: boolean;
 }
 
-export interface KapsoInboundMessage {
-  message_id: string;
-  account_id: string;
-  from: string;
-  to: string;
-  text: string;
-  timestamp: string;
-  type: 'text' | 'image' | 'audio' | 'document';
-}
+// ─── Helper HTTP ──────────────────────────────────────────────────────────────
 
-async function kapsoRequest<T>(
-  path: string,
-  init: RequestInit = {}
-): Promise<T> {
+async function kapsoRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`${KAPSO_BASE_URL}${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${KAPSO_API_KEY}`,
+      'X-Api-Key': KAPSO_API_KEY ?? '',
       ...init.headers,
     },
   });
 
   if (!response.ok) {
     const body = await response.text();
-    throw new Error(
-      `Kapso API error ${response.status} on ${path}: ${body}`
-    );
+    throw new Error(`Kapso ${response.status} ${path}: ${body}`);
   }
 
   return response.json() as Promise<T>;
 }
 
-export async function sendText({
-  to,
-  text,
-  accountId,
-}: SendTextParams): Promise<{ message_id: string }> {
-  return kapsoRequest('/messages', {
+// ─── Enviar texto ─────────────────────────────────────────────────────────────
+
+export async function sendText(params: {
+  to: string;
+  text: string;
+  phoneNumberId: string;   // kapso_account_id del negocio
+}): Promise<{ messages: [{ id: string }] }> {
+  return kapsoRequest(`/meta/whatsapp/v24.0/${params.phoneNumberId}/messages`, {
     method: 'POST',
     body: JSON.stringify({
-      to,
+      messaging_product: 'whatsapp',
+      to: params.to,
       type: 'text',
-      text: { body: text },
-      ...(accountId ? { account_id: accountId } : {}),
+      text: { body: params.text },
     }),
   });
 }
 
-export async function sendTypingIndicator(
-  to: string,
-  accountId?: string
-): Promise<void> {
-  await kapsoRequest('/messages/typing', {
-    method: 'POST',
-    body: JSON.stringify({
-      to,
-      ...(accountId ? { account_id: accountId } : {}),
-    }),
-  });
+// ─── Marcar como leído (typing indicator aproximado) ─────────────────────────
+
+export async function markAsRead(params: {
+  messageId: string;
+  phoneNumberId: string;
+}): Promise<void> {
+  try {
+    await kapsoRequest(`/meta/whatsapp/v24.0/${params.phoneNumberId}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        status: 'read',
+        message_id: params.messageId,
+      }),
+    });
+  } catch {
+    // No crítico
+  }
 }
 
-/**
- * Verifica la firma del webhook para evitar requests falsificados.
- * Kapso firma con HMAC SHA-256 usando KAPSO_WEBHOOK_SECRET.
- */
+// ─── Verificación de firma de webhook ────────────────────────────────────────
+
 export function verifyWebhookSignature(
-  payload: string,
+  rawBody: string,
   signature: string | null
 ): boolean {
-  if (!signature || !process.env.KAPSO_WEBHOOK_SECRET) return false;
+  const secret = process.env.KAPSO_WEBHOOK_SECRET;
+  if (!signature || !secret) return false;
 
-  const crypto = require('node:crypto');
-  const expected = crypto
-    .createHmac('sha256', process.env.KAPSO_WEBHOOK_SECRET)
-    .update(payload)
+  // Kapso envía la firma en X-Webhook-Signature
+  // El valor puede venir como "sha256=abc..." o directamente "abc..."
+  const rawSig = signature.startsWith('sha256=') ? signature.slice(7) : signature;
+
+  const expected = createHmac('sha256', secret)
+    .update(rawBody)
     .digest('hex');
 
-  return crypto.timingSafeEqual(
-    Buffer.from(signature),
-    Buffer.from(expected)
-  );
+  try {
+    return timingSafeEqual(Buffer.from(rawSig, 'hex'), Buffer.from(expected, 'hex'));
+  } catch {
+    return false;
+  }
 }

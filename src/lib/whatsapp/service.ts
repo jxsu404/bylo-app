@@ -1,58 +1,58 @@
 /**
- * WhatsApp service layer.
- * Esta es la abstracción que usa el resto de la app. NO importa Kapso
- * directamente desde fuera de este archivo — siempre pasar por aquí.
- * Si en V2 migramos a Meta Cloud API directo, solo cambia este archivo.
+ * WhatsApp service layer — abstracción sobre Kapso.
+ * El resto de la app NUNCA importa kapso.ts directamente.
  */
 
 import * as kapso from './kapso';
+export type { KapsoInboundPayload } from './kapso';
 
 export interface OutboundMessage {
   to: string;
   text: string;
-  businessAccountId?: string;
+  phoneNumberId: string;   // kapso_account_id del negocio
 }
 
 export interface InboundMessage {
-  externalId: string;
-  businessAccountId: string;
-  fromPhone: string;
-  toPhone: string;
-  text: string;
+  externalId: string;       // wamid del mensaje
+  phoneNumberId: string;    // kapso_account_id → identifica el negocio
+  fromPhone: string;        // teléfono del cliente
+  text: string;             // texto del mensaje
+  contactName?: string;     // nombre del contacto si Kapso lo conoce
   receivedAt: Date;
 }
 
-export async function sendMessage(message: OutboundMessage): Promise<string> {
+export async function sendMessage(msg: OutboundMessage): Promise<string> {
   const result = await kapso.sendText({
-    to: message.to,
-    text: message.text,
-    accountId: message.businessAccountId,
+    to: msg.to,
+    text: msg.text,
+    phoneNumberId: msg.phoneNumberId,
   });
-  return result.message_id;
+  return result.messages[0]?.id ?? '';
 }
 
 export async function showTyping(
-  to: string,
-  businessAccountId?: string
+  messageId: string,
+  phoneNumberId: string
 ): Promise<void> {
-  try {
-    await kapso.sendTypingIndicator(to, businessAccountId);
-  } catch (err) {
-    // Typing es nice-to-have — no rompemos si falla
-    console.warn('[whatsapp] typing indicator failed:', err);
-  }
+  // Kapso no tiene endpoint de typing — marcamos como leído (efecto similar)
+  await kapso.markAsRead({ messageId, phoneNumberId });
 }
 
 export function parseInboundWebhook(
-  payload: kapso.KapsoInboundMessage
+  payload: kapso.KapsoInboundPayload
 ): InboundMessage {
+  const text =
+    payload.message.text?.body ??
+    payload.message.kapso?.content ??
+    '';
+
   return {
-    externalId: payload.message_id,
-    businessAccountId: payload.account_id,
-    fromPhone: payload.from,
-    toPhone: payload.to,
-    text: payload.text,
-    receivedAt: new Date(payload.timestamp),
+    externalId:    payload.message.id,
+    phoneNumberId: payload.phone_number_id,
+    fromPhone:     payload.message.from,
+    text,
+    contactName:   payload.conversation.kapso?.contact_name,
+    receivedAt:    new Date(Number(payload.message.timestamp) * 1000),
   };
 }
 

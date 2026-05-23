@@ -5,6 +5,7 @@ import {
   sendMessage,
   showTyping,
   verifyWebhookSignature,
+  type KapsoInboundPayload,
 } from '@/lib/whatsapp/service';
 import { generateReply, type ChatTurn } from '@/lib/ai/claude';
 import { buildSystemPrompt, shouldEscalateToHuman } from '@/lib/ai/prompts';
@@ -16,37 +17,45 @@ const MAX_HISTORY = 10;
 
 export async function POST(request: NextRequest) {
   const rawBody = await request.text();
-  const signature = request.headers.get('x-kapso-signature');
 
-  // En desarrollo, no exigimos firma. En producción, sí.
+  // Kapso usa X-Webhook-Signature
+  const signature = request.headers.get('x-webhook-signature');
+
   if (process.env.NODE_ENV === 'production') {
     if (!verifyWebhookSignature(rawBody, signature)) {
-      return NextResponse.json(
-        { error: 'invalid signature' },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: 'invalid signature' }, { status: 401 });
     }
   }
 
-  let payload;
+  let payload: KapsoInboundPayload;
   try {
-    payload = JSON.parse(rawBody);
+    payload = JSON.parse(rawBody) as KapsoInboundPayload;
   } catch {
     return NextResponse.json({ error: 'invalid json' }, { status: 400 });
   }
 
+  // Solo procesar mensajes de texto por ahora
+  if (payload.message?.type !== 'text') {
+    return NextResponse.json({ status: 'ignored', reason: 'non-text message' });
+  }
+
   const inbound = parseInboundWebhook(payload);
+
+  if (!inbound.text.trim()) {
+    return NextResponse.json({ status: 'ignored', reason: 'empty text' });
+  }
+
   const supabase = createAdminClient();
 
-  // 1. Identificar el negocio por kapso_account_id
+  // 1. Identificar el negocio por phone_number_id (kapso_account_id)
   const { data: business, error: bizErr } = await supabase
     .from('businesses')
     .select('*')
-    .eq('kapso_account_id', inbound.businessAccountId)
+    .eq('kapso_account_id', inbound.phoneNumberId)
     .single();
 
   if (bizErr || !business) {
-    console.error('[webhook] business not found:', inbound.businessAccountId);
+    console.error('[webhook] business not found for phone_number_id:', inbound.phoneNumberId);
     return NextResponse.json({ error: 'business not found' }, { status: 404 });
   }
 
@@ -61,6 +70,7 @@ export async function POST(request: NextRequest) {
       {
         business_id: business.id,
         phone: inbound.fromPhone,
+        name: inbound.contactName ?? null,
         status: 'new',
       },
       { onConflict: 'business_id,phone', ignoreDuplicates: false }
@@ -88,11 +98,7 @@ export async function POST(request: NextRequest) {
     (
       await supabase
         .from('conversations')
-        .insert({
-          business_id: business.id,
-          customer_id: customer.id,
-          status: 'bot',
-        })
+        .insert({ business_id: business.id, customer_id: customer.id, status: 'bot' })
         .select()
         .single()
     ).data;
@@ -101,7 +107,17 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'conversation failed' }, { status: 500 });
   }
 
-  // 4. Guardar mensaje entrante
+  // 4. Deduplicar: ignorar si ya guardamos este mensaje
+  const { count: dup } = await supabase
+    .from('messages')
+    .select('*', { count: 'exact', head: true })
+    .eq('whatsapp_message_id', inbound.externalId);
+
+  if ((dup ?? 0) > 0) {
+    return NextResponse.json({ status: 'duplicate' });
+  }
+
+  // Guardar mensaje entrante
   await supabase.from('messages').insert({
     conversation_id: conversation.id,
     role: 'user',
@@ -109,19 +125,24 @@ export async function POST(request: NextRequest) {
     whatsapp_message_id: inbound.externalId,
   });
 
-  // Si la conversación ya está en modo human, no respondemos automáticamente
+  await supabase
+    .from('conversations')
+    .update({ last_message_at: new Date().toISOString() })
+    .eq('id', conversation.id);
+
+  // Si la conversación está en modo human, no respondemos
   if (conversation.status === 'human') {
     return NextResponse.json({ status: 'human-handled' });
   }
 
   // 5. Verificar escalación
-  const { count: botMessageCount } = await supabase
+  const { count: botMsgCount } = await supabase
     .from('messages')
     .select('*', { count: 'exact', head: true })
     .eq('conversation_id', conversation.id)
     .eq('role', 'assistant');
 
-  if (shouldEscalateToHuman(inbound.text, botMessageCount || 0)) {
+  if (shouldEscalateToHuman(inbound.text, botMsgCount ?? 0)) {
     await supabase
       .from('conversations')
       .update({ status: 'human' })
@@ -130,27 +151,19 @@ export async function POST(request: NextRequest) {
     await sendMessage({
       to: inbound.fromPhone,
       text: `Claro, en un momento ${business.name} te atiende personalmente 🙌`,
-      businessAccountId: inbound.businessAccountId,
+      phoneNumberId: inbound.phoneNumberId,
     });
     return NextResponse.json({ status: 'escalated' });
   }
 
   // 6. Cargar contexto del negocio
-  const [{ data: services }, { data: hours }, { data: faqs }] =
-    await Promise.all([
-      supabase.from('services').select('*').eq('business_id', business.id),
-      supabase
-        .from('business_hours')
-        .select('*')
-        .eq('business_id', business.id),
-      supabase
-        .from('faqs')
-        .select('*')
-        .eq('business_id', business.id)
-        .order('order_index'),
-    ]);
+  const [{ data: services }, { data: hours }, { data: faqs }] = await Promise.all([
+    supabase.from('services').select('*').eq('business_id', business.id).eq('active', true),
+    supabase.from('business_hours').select('*').eq('business_id', business.id),
+    supabase.from('faqs').select('*').eq('business_id', business.id).order('order_index'),
+  ]);
 
-  // 7. Cargar últimos N mensajes para contexto
+  // 7. Historial de conversación
   const { data: history } = await supabase
     .from('messages')
     .select('role, content')
@@ -158,40 +171,34 @@ export async function POST(request: NextRequest) {
     .order('created_at', { ascending: true })
     .limit(MAX_HISTORY);
 
-  const chatHistory: ChatTurn[] = (history || [])
+  const chatHistory: ChatTurn[] = (history ?? [])
     .filter((m) => m.role === 'user' || m.role === 'assistant')
-    .map((m) => ({
-      role: m.role as 'user' | 'assistant',
-      content: m.content,
-    }));
+    .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }));
 
-  // 8. Generar respuesta con Claude
-  await showTyping(inbound.fromPhone, inbound.businessAccountId);
+  // 8. Indicador de "escribiendo" + llamada a Claude
+  await showTyping(inbound.externalId, inbound.phoneNumberId);
 
   const systemPrompt = buildSystemPrompt({
     business,
-    services: services || [],
-    hours: hours || [],
-    faqs: faqs || [],
+    services: services ?? [],
+    hours: hours ?? [],
+    faqs: faqs ?? [],
   });
 
-  const reply = await generateReply({
-    systemPrompt,
-    history: chatHistory,
-  });
+  const reply = await generateReply({ systemPrompt, history: chatHistory });
 
-  // 9. Enviar respuesta y guardar
+  // 9. Enviar respuesta y guardar en DB
   const sentId = await sendMessage({
     to: inbound.fromPhone,
     text: reply,
-    businessAccountId: inbound.businessAccountId,
+    phoneNumberId: inbound.phoneNumberId,
   });
 
   await supabase.from('messages').insert({
     conversation_id: conversation.id,
     role: 'assistant',
     content: reply,
-    whatsapp_message_id: sentId,
+    whatsapp_message_id: sentId || null,
   });
 
   await supabase
@@ -199,10 +206,10 @@ export async function POST(request: NextRequest) {
     .update({ last_message_at: new Date().toISOString() })
     .eq('id', conversation.id);
 
-  return NextResponse.json({ status: 'ok', reply });
+  return NextResponse.json({ status: 'ok' });
 }
 
-// Endpoint GET para verificación inicial de webhook (algunos proveedores lo requieren)
+// Verificación de webhook
 export async function GET(request: NextRequest) {
   const challenge = request.nextUrl.searchParams.get('challenge');
   if (challenge) return new NextResponse(challenge);
