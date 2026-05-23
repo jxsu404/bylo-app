@@ -1,10 +1,9 @@
 // =============================================================================
 // Supabase Database Types
 // =============================================================================
-// Este archivo se autogenera. Para regenerar después de cambios al schema:
-//   npx supabase gen types typescript --local > src/lib/supabase/types.ts
-//
-// Por ahora, escritos a mano hasta que se conecte el proyecto Supabase real.
+// Para regenerar automáticamente después de cambios al schema:
+//   npx supabase login
+//   npx supabase gen types typescript --project-id xiunotfwviwrehfbtsmx > src/lib/supabase/types.ts
 // =============================================================================
 
 export type Json =
@@ -15,7 +14,7 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[];
 
-export interface Database {
+export type Database = {
   public: {
     Tables: {
       businesses: {
@@ -45,7 +44,20 @@ export interface Database {
           created_at?: string;
           updated_at?: string;
         };
-        Update: Partial<Database['public']['Tables']['businesses']['Insert']>;
+        Update: {
+          id?: string;
+          owner_id?: string;
+          name?: string;
+          slug?: string;
+          whatsapp_phone?: string | null;
+          kapso_account_id?: string | null;
+          country?: string;
+          bot_active?: boolean;
+          custom_instructions?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
       };
       services: {
         Row: {
@@ -68,7 +80,24 @@ export interface Database {
           active?: boolean;
           created_at?: string;
         };
-        Update: Partial<Database['public']['Tables']['services']['Insert']>;
+        Update: {
+          id?: string;
+          business_id?: string;
+          name?: string;
+          price?: number;
+          duration_minutes?: number;
+          description?: string | null;
+          active?: boolean;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'services_business_id_fkey';
+            columns: ['business_id'];
+            referencedRelation: 'businesses';
+            referencedColumns: ['id'];
+          }
+        ];
       };
       business_hours: {
         Row: {
@@ -87,7 +116,22 @@ export interface Database {
           close_time?: string | null;
           is_closed?: boolean;
         };
-        Update: Partial<Database['public']['Tables']['business_hours']['Insert']>;
+        Update: {
+          id?: string;
+          business_id?: string;
+          day_of_week?: number;
+          open_time?: string | null;
+          close_time?: string | null;
+          is_closed?: boolean;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'business_hours_business_id_fkey';
+            columns: ['business_id'];
+            referencedRelation: 'businesses';
+            referencedColumns: ['id'];
+          }
+        ];
       };
       faqs: {
         Row: {
@@ -106,7 +150,22 @@ export interface Database {
           order_index?: number;
           created_at?: string;
         };
-        Update: Partial<Database['public']['Tables']['faqs']['Insert']>;
+        Update: {
+          id?: string;
+          business_id?: string;
+          question?: string;
+          answer?: string;
+          order_index?: number;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'faqs_business_id_fkey';
+            columns: ['business_id'];
+            referencedRelation: 'businesses';
+            referencedColumns: ['id'];
+          }
+        ];
       };
       customers: {
         Row: {
@@ -135,7 +194,27 @@ export interface Database {
           created_at?: string;
           updated_at?: string;
         };
-        Update: Partial<Database['public']['Tables']['customers']['Insert']>;
+        Update: {
+          id?: string;
+          business_id?: string;
+          phone?: string;
+          name?: string | null;
+          tags?: Json;
+          visit_count?: number;
+          total_spent?: number;
+          last_visit_at?: string | null;
+          status?: 'active' | 'vip' | 'at_risk' | 'new';
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'customers_business_id_fkey';
+            columns: ['business_id'];
+            referencedRelation: 'businesses';
+            referencedColumns: ['id'];
+          }
+        ];
       };
       conversations: {
         Row: {
@@ -154,7 +233,28 @@ export interface Database {
           last_message_at?: string;
           created_at?: string;
         };
-        Update: Partial<Database['public']['Tables']['conversations']['Insert']>;
+        Update: {
+          id?: string;
+          business_id?: string;
+          customer_id?: string;
+          status?: 'bot' | 'human' | 'closed';
+          last_message_at?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'conversations_business_id_fkey';
+            columns: ['business_id'];
+            referencedRelation: 'businesses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'conversations_customer_id_fkey';
+            columns: ['customer_id'];
+            referencedRelation: 'customers';
+            referencedColumns: ['id'];
+          }
+        ];
       };
       messages: {
         Row: {
@@ -173,7 +273,22 @@ export interface Database {
           whatsapp_message_id?: string | null;
           created_at?: string;
         };
-        Update: Partial<Database['public']['Tables']['messages']['Insert']>;
+        Update: {
+          id?: string;
+          conversation_id?: string;
+          role?: 'user' | 'assistant' | 'system';
+          content?: string;
+          whatsapp_message_id?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'messages_conversation_id_fkey';
+            columns: ['conversation_id'];
+            referencedRelation: 'conversations';
+            referencedColumns: ['id'];
+          }
+        ];
       };
       bookings: {
         Row: {
@@ -196,8 +311,51 @@ export interface Database {
           notes?: string | null;
           created_at?: string;
         };
-        Update: Partial<Database['public']['Tables']['bookings']['Insert']>;
+        Update: {
+          id?: string;
+          business_id?: string;
+          customer_id?: string;
+          service_id?: string;
+          scheduled_at?: string;
+          status?: 'pending' | 'confirmed' | 'cancelled' | 'completed';
+          notes?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'bookings_business_id_fkey';
+            columns: ['business_id'];
+            referencedRelation: 'businesses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'bookings_customer_id_fkey';
+            columns: ['customer_id'];
+            referencedRelation: 'customers';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'bookings_service_id_fkey';
+            columns: ['service_id'];
+            referencedRelation: 'services';
+            referencedColumns: ['id'];
+          }
+        ];
       };
     };
+    Views: Record<string, never>;
+    Functions: Record<string, never>;
+    Enums: Record<string, never>;
+    CompositeTypes: Record<string, never>;
   };
-}
+};
+
+// Helpers de tipos para uso en la app
+export type Tables<T extends keyof Database['public']['Tables']> =
+  Database['public']['Tables'][T]['Row'];
+
+export type InsertDto<T extends keyof Database['public']['Tables']> =
+  Database['public']['Tables'][T]['Insert'];
+
+export type UpdateDto<T extends keyof Database['public']['Tables']> =
+  Database['public']['Tables'][T]['Update'];
