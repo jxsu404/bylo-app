@@ -1,0 +1,35 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --color-ink: #0f1419;
+    --color-green: #00c46a;
+    --color-green-light: #e6faf2;
+    --color-mist: #f4f6f8;
+    --color-stone: #6b7280;
+    --color-border: #e5e7eb;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background: #ffffff;
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+@layer components {
+  .bylo-kicker {
+    @apply font-mono text-xs uppercase tracking-widest text-green;
+  }
+
+  .bylo-card {
+    @apply rounded-2xl border border-border bg-white shadow-bylo;
+  }
+}
