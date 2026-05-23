@@ -68,6 +68,7 @@ export type Database = {
           duration_minutes: number;
           description: string | null;
           active: boolean;
+          type: 'service' | 'product';
           created_at: string;
         };
         Insert: {
@@ -78,6 +79,7 @@ export type Database = {
           duration_minutes?: number;
           description?: string | null;
           active?: boolean;
+          type?: 'service' | 'product';
           created_at?: string;
         };
         Update: {
@@ -88,6 +90,7 @@ export type Database = {
           duration_minutes?: number;
           description?: string | null;
           active?: boolean;
+          type?: 'service' | 'product';
           created_at?: string;
         };
         Relationships: [

@@ -6,8 +6,9 @@ import { slugify } from '@/lib/utils';
 const ServiceSchema = z.object({
   name: z.string().min(1).max(80),
   price: z.number().min(0),
-  duration_minutes: z.number().min(5).max(480),
+  duration_minutes: z.number().min(0).max(480).optional(),
   description: z.string().optional(),
+  type: z.enum(['service', 'product']).default('service'),
 });
 
 const HourSchema = z.object({
@@ -82,9 +83,10 @@ export async function POST(request: NextRequest) {
         business_id: business.id,
         name: s.name,
         price: s.price,
-        duration_minutes: s.duration_minutes,
+        duration_minutes: s.type === 'product' ? 0 : (s.duration_minutes ?? 30),
         description: s.description ?? null,
         active: true,
+        type: s.type,
       }))
     );
 

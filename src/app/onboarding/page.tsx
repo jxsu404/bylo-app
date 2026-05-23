@@ -7,11 +7,12 @@ import { useRouter } from 'next/navigation';
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
 
-type Service = {
-  id: string; // solo para el key de React
+type Item = {
+  id: string;
   name: string;
   price: string;
   duration_minutes: string;
+  type: 'service' | 'product';
 };
 
 type DayHours = {
@@ -24,7 +25,7 @@ type FormData = {
   name: string;
   whatsapp_phone: string;
   country: string;
-  services: Service[];
+  services: Item[];
   hours: DayHours[];
 };
 
@@ -40,11 +41,12 @@ const DEFAULT_HOURS: DayHours[] = [
   { is_closed: true,  open_time: '09:00', close_time: '18:00' },
 ];
 
-const emptyService = (): Service => ({
+const emptyItem = (type: 'service' | 'product'): Item => ({
   id: Math.random().toString(36).slice(2),
   name: '',
   price: '',
   duration_minutes: '30',
+  type,
 });
 
 // ─── Componente principal ─────────────────────────────────────────────────────
@@ -59,7 +61,7 @@ export default function OnboardingPage() {
     name: '',
     whatsapp_phone: '',
     country: 'CR',
-    services: [emptyService()],
+    services: [emptyItem('service')],
     hours: DEFAULT_HOURS,
   });
 
@@ -69,20 +71,20 @@ export default function OnboardingPage() {
     setForm((f) => ({ ...f, [key]: value }));
   }
 
-  // ── Servicios ─────────────────────────────────────────────────────────────
+  // ── Items (servicios + productos) ────────────────────────────────────────
 
-  function updateService(id: string, field: keyof Service, value: string) {
+  function updateItem(id: string, field: keyof Item, value: string) {
     setField(
       'services',
       form.services.map((s) => (s.id === id ? { ...s, [field]: value } : s))
     );
   }
 
-  function addService() {
-    setField('services', [...form.services, emptyService()]);
+  function addItem(type: 'service' | 'product') {
+    setField('services', [...form.services, emptyItem(type)]);
   }
 
-  function removeService(id: string) {
+  function removeItem(id: string) {
     if (form.services.length === 1) return;
     setField('services', form.services.filter((s) => s.id !== id));
   }
@@ -105,10 +107,11 @@ export default function OnboardingPage() {
   }
 
   function validateStep2() {
+    if (form.services.length === 0) return 'Agregá al menos un servicio o producto.';
     for (const s of form.services) {
-      if (!s.name.trim()) return 'Todos los servicios deben tener nombre.';
+      if (!s.name.trim()) return 'Todos los ítems deben tener nombre.';
       if (!s.price || isNaN(Number(s.price)) || Number(s.price) < 0)
-        return 'Todos los servicios deben tener un precio válido.';
+        return 'Todos los ítems deben tener un precio válido.';
     }
     return null;
   }
@@ -265,90 +268,161 @@ export default function OnboardingPage() {
           </div>
         )}
 
-        {/* ── Paso 2: Servicios ── */}
+        {/* ── Paso 2: Servicios y Productos ── */}
         {step === 2 && (
           <div>
             <div className="bylo-kicker">── Paso 2 de 3</div>
             <h1 className="mt-3 font-display text-4xl font-extrabold tracking-tight">
-              Tus servicios
+              Lo que ofrecés
             </h1>
             <p className="mt-2 text-stone">
               El bot usará estos precios para cotizar. Podés editarlos después.
             </p>
 
-            <div className="mt-10 space-y-4">
-              {form.services.map((service, idx) => (
-                <div key={service.id} className="bylo-card p-5">
-                  <div className="flex items-center justify-between mb-4">
-                    <span className="text-sm font-semibold text-stone">
-                      Servicio {idx + 1}
-                    </span>
-                    {form.services.length > 1 && (
-                      <button
-                        onClick={() => removeService(service.id)}
-                        className="text-xs text-stone hover:text-red-500 transition-colors"
-                      >
-                        Eliminar
-                      </button>
-                    )}
-                  </div>
+            {/* ── Servicios ── */}
+            <div className="mt-10">
+              <div className="flex items-center gap-3 mb-4">
+                <span className="text-lg">✂️</span>
+                <h2 className="font-display text-lg font-bold">Servicios</h2>
+                <span className="text-xs text-stone">(tienen duración)</span>
+              </div>
 
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <div className="sm:col-span-3">
-                      <label className="block text-xs font-medium mb-1 text-stone uppercase tracking-wide">
-                        Nombre
-                      </label>
-                      <input
-                        type="text"
-                        value={service.name}
-                        onChange={(e) => updateService(service.id, 'name', e.target.value)}
-                        placeholder="Ej: Corte clásico"
-                        className="bylo-input w-full"
-                      />
+              <div className="space-y-4">
+                {form.services.filter((s) => s.type === 'service').length === 0 && (
+                  <p className="text-sm text-stone italic py-2">Sin servicios aún.</p>
+                )}
+                {form.services
+                  .filter((s) => s.type === 'service')
+                  .map((item, idx) => (
+                    <div key={item.id} className="bylo-card p-5">
+                      <div className="flex items-center justify-between mb-4">
+                        <span className="text-sm font-semibold text-stone">
+                          Servicio {idx + 1}
+                        </span>
+                        <button
+                          onClick={() => removeItem(item.id)}
+                          className="text-xs text-stone hover:text-red-500 transition-colors"
+                        >
+                          Eliminar
+                        </button>
+                      </div>
+                      <div className="grid gap-4 sm:grid-cols-3">
+                        <div className="sm:col-span-3">
+                          <label className="block text-xs font-medium mb-1 text-stone uppercase tracking-wide">
+                            Nombre
+                          </label>
+                          <input
+                            type="text"
+                            value={item.name}
+                            onChange={(e) => updateItem(item.id, 'name', e.target.value)}
+                            placeholder="Ej: Corte clásico"
+                            className="bylo-input w-full"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium mb-1 text-stone uppercase tracking-wide">
+                            Precio (₡)
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={item.price}
+                            onChange={(e) => updateItem(item.id, 'price', e.target.value)}
+                            placeholder="8000"
+                            className="bylo-input w-full"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium mb-1 text-stone uppercase tracking-wide">
+                            Duración
+                          </label>
+                          <select
+                            value={item.duration_minutes}
+                            onChange={(e) =>
+                              updateItem(item.id, 'duration_minutes', e.target.value)
+                            }
+                            className="bylo-input w-full"
+                          >
+                            {[15, 20, 30, 45, 60, 75, 90, 120].map((m) => (
+                              <option key={m} value={m}>{m} min</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
                     </div>
+                  ))}
+                <button
+                  onClick={() => addItem('service')}
+                  className="w-full rounded-xl border-2 border-dashed border-border py-3 text-sm font-medium text-stone hover:border-green hover:text-green transition-colors"
+                >
+                  + Agregar servicio
+                </button>
+              </div>
+            </div>
 
-                    <div>
-                      <label className="block text-xs font-medium mb-1 text-stone uppercase tracking-wide">
-                        Precio (₡)
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        value={service.price}
-                        onChange={(e) => updateService(service.id, 'price', e.target.value)}
-                        placeholder="8000"
-                        className="bylo-input w-full"
-                      />
+            {/* ── Productos ── */}
+            <div className="mt-10">
+              <div className="flex items-center gap-3 mb-4">
+                <span className="text-lg">📦</span>
+                <h2 className="font-display text-lg font-bold">Productos</h2>
+                <span className="text-xs text-stone">(artículos físicos)</span>
+              </div>
+
+              <div className="space-y-4">
+                {form.services.filter((s) => s.type === 'product').length === 0 && (
+                  <p className="text-sm text-stone italic py-2">Sin productos aún.</p>
+                )}
+                {form.services
+                  .filter((s) => s.type === 'product')
+                  .map((item, idx) => (
+                    <div key={item.id} className="bylo-card p-5">
+                      <div className="flex items-center justify-between mb-4">
+                        <span className="text-sm font-semibold text-stone">
+                          Producto {idx + 1}
+                        </span>
+                        <button
+                          onClick={() => removeItem(item.id)}
+                          className="text-xs text-stone hover:text-red-500 transition-colors"
+                        >
+                          Eliminar
+                        </button>
+                      </div>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                          <label className="block text-xs font-medium mb-1 text-stone uppercase tracking-wide">
+                            Nombre
+                          </label>
+                          <input
+                            type="text"
+                            value={item.name}
+                            onChange={(e) => updateItem(item.id, 'name', e.target.value)}
+                            placeholder="Ej: Queso manchego"
+                            className="bylo-input w-full"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium mb-1 text-stone uppercase tracking-wide">
+                            Precio (₡)
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={item.price}
+                            onChange={(e) => updateItem(item.id, 'price', e.target.value)}
+                            placeholder="3500"
+                            className="bylo-input w-full"
+                          />
+                        </div>
+                      </div>
                     </div>
-
-                    <div>
-                      <label className="block text-xs font-medium mb-1 text-stone uppercase tracking-wide">
-                        Duración (min)
-                      </label>
-                      <select
-                        value={service.duration_minutes}
-                        onChange={(e) =>
-                          updateService(service.id, 'duration_minutes', e.target.value)
-                        }
-                        className="bylo-input w-full"
-                      >
-                        {[15, 20, 30, 45, 60, 75, 90, 120].map((m) => (
-                          <option key={m} value={m}>
-                            {m} min
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                </div>
-              ))}
-
-              <button
-                onClick={addService}
-                className="w-full rounded-xl border-2 border-dashed border-border py-3 text-sm font-medium text-stone hover:border-green hover:text-green transition-colors"
-              >
-                + Agregar otro servicio
-              </button>
+                  ))}
+                <button
+                  onClick={() => addItem('product')}
+                  className="w-full rounded-xl border-2 border-dashed border-border py-3 text-sm font-medium text-stone hover:border-green hover:text-green transition-colors"
+                >
+                  + Agregar producto
+                </button>
+              </div>
             </div>
           </div>
         )}
