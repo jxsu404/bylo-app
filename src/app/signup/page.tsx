@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { createClient } from '@/lib/supabase/client';
 
 export default function SignupPage() {
@@ -76,9 +77,8 @@ export default function SignupPage() {
     <main className="flex min-h-screen items-center justify-center bg-mist px-6">
       <div className="w-full max-w-sm">
         {/* Logo */}
-        <Link href="/" className="mb-10 flex items-center gap-2">
-          <div className="h-3 w-3 rounded-full bg-green" />
-          <span className="font-display text-2xl font-extrabold">bylo</span>
+        <Link href="/" className="mb-10 flex items-center">
+          <Image src="/logo.png" alt="Bylo" width={96} height={32} priority />
         </Link>
 
         <div className="bylo-card p-8">

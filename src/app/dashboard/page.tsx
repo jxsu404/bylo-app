@@ -1,14 +1,14 @@
 import Link from 'next/link';
+import Image from 'next/image';
 
 export default function DashboardPage() {
   return (
     <main className="min-h-screen bg-mist">
       <header className="border-b border-border bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-2">
-            <div className="h-3 w-3 rounded-full bg-green" />
-            <span className="font-display text-xl font-extrabold">bylo</span>
-          </div>
+          <Link href="/dashboard">
+            <Image src="/logo.png" alt="Bylo" width={80} height={27} />
+          </Link>
           <Link href="/" className="text-sm text-stone hover:text-ink">
             Ir a landing
           </Link>

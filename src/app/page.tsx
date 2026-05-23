@@ -1,16 +1,14 @@
 import Link from 'next/link';
+import Image from 'next/image';
 
 export default function LandingPage() {
   return (
     <main className="min-h-screen bg-white">
       <nav className="sticky top-0 z-50 border-b border-border bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-2">
-            <div className="h-3 w-3 rounded-full bg-green" />
-            <span className="font-display text-xl font-extrabold tracking-tight">
-              bylo
-            </span>
-          </div>
+          <Link href="/" className="flex items-center">
+            <Image src="/logo.png" alt="Bylo" width={96} height={32} priority />
+          </Link>
           <div className="flex items-center gap-3">
             <Link
               href="/login"
@@ -60,9 +58,7 @@ export default function LandingPage() {
 
       <footer className="border-t border-border bg-ink py-12 text-white">
         <div className="mx-auto max-w-6xl px-6">
-          <div className="font-display text-2xl font-extrabold">
-            b<span className="text-green">y</span>lo.
-          </div>
+          <Image src="/logo.png" alt="Bylo" width={80} height={27} className="brightness-0 invert" />
           <p className="mt-2 font-mono text-xs uppercase tracking-widest text-white/40">
             v0.1.0 · pre-mvp
           </p>

@@ -5,10 +5,15 @@ export const metadata: Metadata = {
   title: 'Bylo · Tus clientes te escriben. Bylo agenda la cita.',
   description:
     'Asistente conversacional de WhatsApp para negocios de servicios. Cotiza, agenda y fideliza por el canal que tus clientes ya usan.',
+  icons: {
+    icon: '/logo_simple.png',
+    apple: '/logo_simple.png',
+  },
   openGraph: {
     title: 'Bylo',
     description: 'Tus clientes te escriben. Bylo agenda la cita.',
     type: 'website',
+    images: ['/logo.png'],
   },
 };
 

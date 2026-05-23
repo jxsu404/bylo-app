@@ -1,13 +1,13 @@
 import Link from 'next/link';
+import Image from 'next/image';
 
 export default function OnboardingPage() {
   return (
     <main className="min-h-screen bg-white">
       <header className="border-b border-border">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-6 py-4">
-          <Link href="/" className="flex items-center gap-2">
-            <div className="h-3 w-3 rounded-full bg-green" />
-            <span className="font-display text-xl font-extrabold">bylo</span>
+          <Link href="/">
+            <Image src="/logo.png" alt="Bylo" width={80} height={27} />
           </Link>
           <span className="font-mono text-xs uppercase tracking-widest text-stone">
             Onboarding · paso 1 de 3
