@@ -4,7 +4,7 @@
  */
 
 import * as kapso from './kapso';
-export type { KapsoInboundPayload } from './kapso';
+export type { KapsoInboundPayload, KapsoWebhookPayload } from './kapso';
 
 export interface OutboundMessage {
   to: string;
@@ -51,7 +51,7 @@ export function parseInboundWebhook(
     phoneNumberId: payload.phone_number_id,
     fromPhone:     payload.message.from,
     text,
-    contactName:   payload.conversation.kapso?.contact_name,
+    contactName:   payload.conversation.contact_name ?? payload.conversation.kapso?.contact_name,
     receivedAt:    new Date(Number(payload.message.timestamp) * 1000),
   };
 }

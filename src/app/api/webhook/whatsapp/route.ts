@@ -6,6 +6,7 @@ import {
   showTyping,
   verifyWebhookSignature,
   type KapsoInboundPayload,
+  type KapsoWebhookPayload,
 } from '@/lib/whatsapp/service';
 import { generateReply, type ChatTurn } from '@/lib/ai/claude';
 import { buildSystemPrompt, shouldEscalateToHuman } from '@/lib/ai/prompts';
@@ -27,15 +28,23 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  let payload: KapsoInboundPayload;
+  let wrapper: KapsoWebhookPayload;
   try {
-    payload = JSON.parse(rawBody) as KapsoInboundPayload;
+    wrapper = JSON.parse(rawBody) as KapsoWebhookPayload;
   } catch {
     return NextResponse.json({ error: 'invalid json' }, { status: 400 });
   }
 
+  // Kapso envía los eventos en wrapper.data[]
+  const payload: KapsoInboundPayload | undefined = wrapper.data?.[0] ?? (wrapper as unknown as KapsoInboundPayload);
+
+  if (!payload) {
+    return NextResponse.json({ status: 'ignored', reason: 'empty data' });
+  }
+
   // Solo procesar mensajes de texto por ahora
   if (payload.message?.type !== 'text') {
+    console.log('[webhook] ignored - type:', payload.message?.type);
     return NextResponse.json({ status: 'ignored', reason: 'non-text message' });
   }
 
@@ -54,10 +63,15 @@ export async function POST(request: NextRequest) {
     .eq('kapso_account_id', inbound.phoneNumberId)
     .single();
 
+  console.log('[webhook] phoneNumberId:', inbound.phoneNumberId, '| text:', inbound.text);
+  console.log('[webhook] ANTHROPIC_API_KEY length:', process.env.ANTHROPIC_API_KEY?.length ?? 'UNDEFINED');
+
   if (bizErr || !business) {
     console.error('[webhook] business not found for phone_number_id:', inbound.phoneNumberId);
     return NextResponse.json({ error: 'business not found' }, { status: 404 });
   }
+
+  console.log('[webhook] business found:', business.name, '| bot_active:', business.bot_active);
 
   if (!business.bot_active) {
     return NextResponse.json({ status: 'bot inactive' });
@@ -185,14 +199,28 @@ export async function POST(request: NextRequest) {
     faqs: faqs ?? [],
   });
 
-  const reply = await generateReply({ systemPrompt, history: chatHistory });
+  let reply: string;
+  try {
+    reply = await generateReply({ systemPrompt, history: chatHistory });
+    console.log('[webhook] Claude reply:', reply);
+  } catch (e) {
+    console.error('[webhook] generateReply failed:', e instanceof Error ? e.message : e);
+    // Devolver 200 para que Kapso no reintente (el mensaje ya quedó guardado)
+    return NextResponse.json({ status: 'ai-error' });
+  }
 
   // 9. Enviar respuesta y guardar en DB
-  const sentId = await sendMessage({
-    to: inbound.fromPhone,
-    text: reply,
-    phoneNumberId: inbound.phoneNumberId,
-  });
+  let sentId = '';
+  try {
+    sentId = await sendMessage({
+      to: inbound.fromPhone,
+      text: reply,
+      phoneNumberId: inbound.phoneNumberId,
+    });
+    console.log('[webhook] Message sent, id:', sentId);
+  } catch (e) {
+    console.error('[webhook] sendMessage failed:', e);
+  }
 
   await supabase.from('messages').insert({
     conversation_id: conversation.id,

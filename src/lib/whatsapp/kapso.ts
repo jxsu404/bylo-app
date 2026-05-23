@@ -18,7 +18,8 @@ if (!KAPSO_API_KEY && process.env.NODE_ENV === 'production') {
 
 // ─── Tipos del payload de webhook entrante ────────────────────────────────────
 
-export interface KapsoInboundPayload {
+// Un evento individual dentro del array data[]
+export interface KapsoInboundEvent {
   message: {
     id: string;                      // wamid.xxx — ID único del mensaje
     timestamp: string;               // Unix epoch string
@@ -32,6 +33,7 @@ export interface KapsoInboundPayload {
   conversation: {
     id: string;
     phone_number: string;
+    contact_name?: string;           // nombre del contacto (directo en conversation)
     kapso?: {
       contact_name?: string;
     };
@@ -39,6 +41,21 @@ export interface KapsoInboundPayload {
   phone_number_id: string;           // ID del número de WA del negocio → kapso_account_id
   is_new_conversation?: boolean;
 }
+
+// El payload completo que envía Kapso (batch wrapper)
+export interface KapsoWebhookPayload {
+  type: string;                      // 'whatsapp.message.received'
+  batch: boolean;
+  data: KapsoInboundEvent[];
+  batch_info?: {
+    size: number;
+    window_ms: number;
+    conversation_id: string;
+  };
+}
+
+// Alias para retrocompatibilidad
+export type KapsoInboundPayload = KapsoInboundEvent;
 
 // ─── Helper HTTP ──────────────────────────────────────────────────────────────
 

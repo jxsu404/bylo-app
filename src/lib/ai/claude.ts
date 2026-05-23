@@ -1,14 +1,12 @@
-import Anthropic from '@anthropic-ai/sdk';
+import { GoogleGenerativeAI } from '@google/generative-ai';
 
-if (!process.env.ANTHROPIC_API_KEY) {
-  throw new Error('Missing ANTHROPIC_API_KEY environment variable');
+function getClient(): GoogleGenerativeAI {
+  const key = process.env.GOOGLE_API_KEY;
+  if (!key) throw new Error('Missing GOOGLE_API_KEY environment variable');
+  return new GoogleGenerativeAI(key);
 }
 
-export const anthropic = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY,
-});
-
-export const CLAUDE_MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-6';
+export const CLAUDE_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
 
 export interface ChatTurn {
   role: 'user' | 'assistant';
@@ -26,19 +24,22 @@ export async function generateReply({
   history,
   maxTokens = 300,
 }: GenerateReplyParams): Promise<string> {
-  const response = await anthropic.messages.create({
+  const genAI = getClient();
+  const model = genAI.getGenerativeModel({
     model: CLAUDE_MODEL,
-    max_tokens: maxTokens,
-    system: systemPrompt,
-    messages: history.map((turn) => ({
-      role: turn.role,
-      content: turn.content,
-    })),
+    systemInstruction: systemPrompt,
+    generationConfig: { maxOutputTokens: maxTokens },
   });
 
-  const textBlock = response.content.find((b) => b.type === 'text');
-  if (!textBlock || textBlock.type !== 'text') {
-    throw new Error('Claude returned no text content');
-  }
-  return textBlock.text.trim();
+  // Convertir historial al formato de Gemini
+  const geminiHistory = history.slice(0, -1).map((turn) => ({
+    role: turn.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: turn.content }],
+  }));
+
+  const lastMessage = history[history.length - 1]?.content ?? '';
+
+  const chat = model.startChat({ history: geminiHistory });
+  const result = await chat.sendMessage(lastMessage);
+  return result.response.text().trim();
 }

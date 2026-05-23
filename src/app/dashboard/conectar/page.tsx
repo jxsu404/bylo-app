@@ -102,6 +102,23 @@ export default function ConectarPage() {
           </p>
         </div>
 
+        {/* Aviso número dedicado */}
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 px-6 py-5">
+          <p className="font-semibold text-amber-800">⚠️ Necesitás un número dedicado para el bot</p>
+          <p className="mt-2 text-sm text-amber-700">
+            WhatsApp no permite que un número esté en la app normal <strong>y</strong> en la API al mismo tiempo.
+            Si conectás tu número personal, perdés acceso a la app de WhatsApp en ese número.
+          </p>
+          <p className="mt-3 text-sm text-amber-700 font-medium">¿Cómo lo resuelven la mayoría de negocios?</p>
+          <ul className="mt-2 text-sm text-amber-700 space-y-1 list-disc list-inside">
+            <li><strong>SIM dedicada</strong> — una línea prepago barata solo para el bot (la más común)</li>
+            <li><strong>Número virtual</strong> — servicios como Zadarma, Google Voice o tu operadora local ofrecen números por ~$2–5/mes</li>
+          </ul>
+          <p className="mt-3 text-sm text-amber-700">
+            Tu número personal sigue intacto. Los clientes escriben al número del bot y vos gestionás todo desde el dashboard de Bylo.
+          </p>
+        </div>
+
         {/* Paso 1 */}
         <div className="bylo-card p-6">
           <div className="flex items-start gap-4">
