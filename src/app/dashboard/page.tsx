@@ -32,6 +32,9 @@ export default async function DashboardPage() {
             <Link href="/dashboard/configuracion" className="text-sm text-stone hover:text-ink">
               ✏️ Editar negocio
             </Link>
+            <Link href="/dashboard/citas" className="text-sm text-stone hover:text-ink">
+              📅 Citas
+            </Link>
             <Link href="/dashboard/conectar" className="text-sm text-stone hover:text-ink">
               ⚙ WhatsApp
             </Link>

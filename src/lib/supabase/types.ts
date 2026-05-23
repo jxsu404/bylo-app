@@ -345,6 +345,61 @@ export type Database = {
           }
         ];
       };
+      appointments: {
+        Row: {
+          id: string;
+          business_id: string;
+          customer_id: string;
+          conversation_id: string | null;
+          service_id: string | null;
+          service_name: string;
+          scheduled_at: string;
+          duration_minutes: number;
+          status: 'pending' | 'confirmed' | 'cancelled' | 'completed';
+          notes: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          business_id: string;
+          customer_id: string;
+          conversation_id?: string | null;
+          service_id?: string | null;
+          service_name: string;
+          scheduled_at: string;
+          duration_minutes?: number;
+          status?: 'pending' | 'confirmed' | 'cancelled' | 'completed';
+          notes?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          business_id?: string;
+          customer_id?: string;
+          conversation_id?: string | null;
+          service_id?: string | null;
+          service_name?: string;
+          scheduled_at?: string;
+          duration_minutes?: number;
+          status?: 'pending' | 'confirmed' | 'cancelled' | 'completed';
+          notes?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'appointments_business_id_fkey';
+            columns: ['business_id'];
+            referencedRelation: 'businesses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'appointments_customer_id_fkey';
+            columns: ['customer_id'];
+            referencedRelation: 'customers';
+            referencedColumns: ['id'];
+          }
+        ];
+      };
     };
     Views: Record<string, never>;
     Functions: Record<string, never>;

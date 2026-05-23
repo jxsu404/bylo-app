@@ -45,15 +45,31 @@ function timeAgo(date: string) {
 export default function ConversationsList() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
+  const [upcomingAppts, setUpcomingAppts] = useState<number>(0);
   const [loading, setLoading] = useState(true);
 
   async function fetchData() {
     try {
-      const res = await fetch('/api/dashboard/conversations');
-      if (!res.ok) return;
-      const data = await res.json();
-      setConversations(data.conversations ?? []);
-      setStats(data.stats ?? null);
+      const [convRes, apptRes] = await Promise.all([
+        fetch('/api/dashboard/conversations'),
+        fetch('/api/dashboard/appointments'),
+      ]);
+      if (convRes.ok) {
+        const data = await convRes.json();
+        setConversations(data.conversations ?? []);
+        setStats(data.stats ?? null);
+      }
+      if (apptRes.ok) {
+        const data = await apptRes.json();
+        const now = new Date();
+        const upcoming = (data.appointments ?? []).filter(
+          (a: { scheduled_at: string; status: string }) =>
+            new Date(a.scheduled_at) >= now &&
+            a.status !== 'cancelled' &&
+            a.status !== 'completed'
+        ).length;
+        setUpcomingAppts(upcoming);
+      }
     } catch {
       // ignorar errores de red
     } finally {
@@ -91,6 +107,7 @@ export default function ConversationsList() {
     { label: 'Clientes únicos', value: stats.totalCustomers, color: 'text-green' },
   ] : [];
 
+
   return (
     <div className="space-y-6">
       {/* Stats */}
@@ -102,6 +119,25 @@ export default function ConversationsList() {
           </div>
         ))}
       </div>
+
+      {/* Acceso rápido a citas */}
+      <Link
+        href="/dashboard/citas"
+        className="bylo-card p-5 flex items-center justify-between hover:shadow-md transition-shadow group"
+      >
+        <div className="flex items-center gap-3">
+          <span className="text-2xl">📅</span>
+          <div>
+            <p className="font-semibold text-sm text-ink">Citas agendadas</p>
+            <p className="text-xs text-stone mt-0.5">
+              {upcomingAppts > 0
+                ? `${upcomingAppts} cita${upcomingAppts !== 1 ? 's' : ''} próxima${upcomingAppts !== 1 ? 's' : ''}`
+                : 'Sin citas próximas'}
+            </p>
+          </div>
+        </div>
+        <span className="text-stone group-hover:text-ink transition-colors">→</span>
+      </Link>
 
       {/* Lista */}
       <div className="bylo-card overflow-hidden">

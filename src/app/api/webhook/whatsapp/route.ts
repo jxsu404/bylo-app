@@ -201,11 +201,51 @@ export async function POST(request: NextRequest) {
 
   let reply: string;
   try {
-    reply = await generateReply({ systemPrompt, history: chatHistory });
-    console.log('[webhook] Claude reply:', reply);
+    reply = await generateReply({
+      systemPrompt,
+      history: chatHistory,
+      onScheduleAppointment: async (args) => {
+        try {
+          // Buscar el servicio en la DB para obtener su id y duración
+          const { data: svc } = await supabase
+            .from('services')
+            .select('id, duration_minutes')
+            .eq('business_id', business.id)
+            .ilike('name', `%${args.service_name}%`)
+            .maybeSingle();
+
+          // Construir el timestamp combinando fecha + hora
+          const scheduledAt = new Date(`${args.date}T${args.time}:00`);
+
+          await supabase.from('appointments').insert({
+            business_id: business.id,
+            customer_id: customer.id,
+            conversation_id: conversation.id,
+            service_id: svc?.id ?? null,
+            service_name: args.service_name,
+            scheduled_at: scheduledAt.toISOString(),
+            duration_minutes: svc?.duration_minutes ?? 30,
+            status: 'confirmed',
+            notes: args.notes ?? null,
+          });
+
+          console.log('[webhook] Appointment created:', args.service_name, args.date, args.time);
+          return {
+            success: true,
+            confirmationMessage: `Cita agendada exitosamente para ${args.service_name} el ${args.date} a las ${args.time}.`,
+          };
+        } catch (err) {
+          console.error('[webhook] Failed to create appointment:', err);
+          return {
+            success: false,
+            confirmationMessage: 'No se pudo guardar la cita, pedile al cliente que llame directamente.',
+          };
+        }
+      },
+    });
+    console.log('[webhook] AI reply:', reply);
   } catch (e) {
     console.error('[webhook] generateReply failed:', e instanceof Error ? e.message : e);
-    // Devolver 200 para que Kapso no reintente (el mensaje ya quedó guardado)
     return NextResponse.json({ status: 'ai-error' });
   }
 
