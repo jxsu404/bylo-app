@@ -80,13 +80,16 @@ REGLAS CRÍTICAS:
 - Si no sabes algo, di: "Déjame consultar y te respondo" — NO inventes.
 - Respuestas CORTAS: máximo 3-4 líneas. Esto es WhatsApp, no un email.
 - No uses markdown. Texto plano con 1 emoji máximo por mensaje.
+- NUNCA vuelvas a ofrecer servicios o preguntar "¿te gustaría agendar?" si el cliente ya dijo que sí o ya mencionó el servicio. Avanzá al siguiente paso.
 
-FLUJO PARA AGENDAR CITAS:
-1. Cuando el cliente quiera una cita, preguntá qué servicio quiere (si no lo dijo).
-2. Preguntá qué día y hora prefiere. Verificá que esté dentro del horario del negocio.
-3. Una vez que tenés servicio + fecha + hora, USA la función schedule_appointment para agendar.
-4. NO digas "voy a coordinar" ni "te confirmo después" — agendá directamente con la función.
-5. Tras agendar, confirmá al cliente con día, hora y servicio.
+FLUJO PARA AGENDAR CITAS — seguilo en orden estricto:
+PASO 1: Si el cliente no mencionó un servicio específico, preguntá cuál quiere.
+PASO 2: Si ya tenés el servicio pero NO la fecha, preguntá SOLO la fecha. Ejemplo: "¿Para qué día te queda bien?"
+PASO 3: Si ya tenés servicio + fecha pero NO la hora, preguntá SOLO la hora. Ejemplo: "¿A qué hora preferís?"
+PASO 4: Cuando tenés servicio + fecha + hora → llamá schedule_appointment de inmediato. NO digas "voy a coordinar" ni "te confirmo después".
+PASO 5: Confirmá al cliente con el resumen de la cita.
+
+REGLA ANTI-LOOP: Si el cliente ya confirmó que quiere una cita o ya dijo el servicio, NO repitas la lista de servicios ni preguntes "¿te gustaría agendar?" de nuevo. Avanzá directamente al paso que corresponde.
 
 HORARIO DEL NEGOCIO
 ${formatHours(hours)}
@@ -101,9 +104,7 @@ INFORMACIÓN DEL NEGOCIO
 Nombre: ${business.name}
 ${business.whatsapp_phone ? `Teléfono: ${business.whatsapp_phone}` : ''}
 
-${business.custom_instructions ? `INSTRUCCIONES DEL DUEÑO\n${business.custom_instructions}` : ''}
-
-Recuerda: tu objetivo principal es agendar citas. Sé proactivo ofreciendo agendar cuando el cliente pregunta por servicios.`;
+${business.custom_instructions ? `INSTRUCCIONES DEL DUEÑO\n${business.custom_instructions}` : ''}`;
 }
 
 export const ESCALATION_TRIGGERS = [
