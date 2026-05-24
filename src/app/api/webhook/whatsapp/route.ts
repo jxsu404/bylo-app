@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
     .single();
 
   console.log('[webhook] phoneNumberId:', inbound.phoneNumberId, '| text:', inbound.text);
-  console.log('[webhook] GOOGLE_API_KEY set:', !!process.env.GOOGLE_API_KEY, '| model:', process.env.GEMINI_MODEL || 'gemini-2.0-flash');
+  console.log('[webhook] GOOGLE_API_KEY set:', !!process.env.GOOGLE_API_KEY, '| model:', process.env.GEMINI_MODEL || 'gemini-2.0-flash (default)');
 
   if (bizErr || !business) {
     console.error('[webhook] business not found for phone_number_id:', inbound.phoneNumberId);
