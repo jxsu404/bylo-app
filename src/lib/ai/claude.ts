@@ -6,7 +6,7 @@ function getClient(): GoogleGenerativeAI {
   return new GoogleGenerativeAI(key);
 }
 
-export const CLAUDE_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
+export const CLAUDE_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
 export interface ChatTurn {
   role: 'user' | 'assistant';
