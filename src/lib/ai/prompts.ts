@@ -25,6 +25,7 @@ function formatHours(hours: BusinessHours[]): string {
     .map((h) => {
       const day = DAYS_ES[h.day_of_week] || `Día ${h.day_of_week}`;
       if (h.is_closed) return `${day}: cerrado`;
+      if (!h.open_time || !h.close_time) return `${day}: abierto (horario por confirmar con el negocio)`;
       return `${day}: ${h.open_time} - ${h.close_time}`;
     })
     .join('\n');
