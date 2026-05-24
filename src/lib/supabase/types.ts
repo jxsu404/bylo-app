@@ -28,6 +28,8 @@ export type Database = {
           country: string;
           bot_active: boolean;
           custom_instructions: string | null;
+          description: string | null;
+          profile_photo_url: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -38,6 +40,8 @@ export type Database = {
           slug: string;
           whatsapp_phone?: string | null;
           kapso_account_id?: string | null;
+          description?: string | null;
+          profile_photo_url?: string | null;
           country?: string;
           bot_active?: boolean;
           custom_instructions?: string | null;
@@ -53,6 +57,8 @@ export type Database = {
           kapso_account_id?: string | null;
           country?: string;
           bot_active?: boolean;
+          description?: string | null;
+          profile_photo_url?: string | null;
           custom_instructions?: string | null;
           created_at?: string;
           updated_at?: string;
