@@ -25,13 +25,14 @@ export async function GET() {
     { count: totalCustomers },
     { data: conversations },
   ] = await Promise.all([
-    admin.from('conversations').select('*', { count: 'exact', head: true }).eq('business_id', business.id),
+    admin.from('conversations').select('*', { count: 'exact', head: true }).eq('business_id', business.id).neq('status', 'closed'),
     admin.from('conversations').select('*', { count: 'exact', head: true }).eq('business_id', business.id).eq('status', 'bot'),
     admin.from('conversations').select('*', { count: 'exact', head: true }).eq('business_id', business.id).eq('status', 'human'),
     admin.from('customers').select('*', { count: 'exact', head: true }).eq('business_id', business.id),
     admin.from('conversations')
       .select('id, status, last_message_at, customers(id, name, phone)')
       .eq('business_id', business.id)
+      .neq('status', 'closed')
       .order('last_message_at', { ascending: false })
       .limit(20),
   ]);

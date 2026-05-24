@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
     .single();
 
   console.log('[webhook] phoneNumberId:', inbound.phoneNumberId, '| text:', inbound.text);
-  console.log('[webhook] ANTHROPIC_API_KEY length:', process.env.ANTHROPIC_API_KEY?.length ?? 'UNDEFINED');
+  console.log('[webhook] GOOGLE_API_KEY set:', !!process.env.GOOGLE_API_KEY, '| model:', process.env.GEMINI_MODEL || 'gemini-2.0-flash');
 
   if (bizErr || !business) {
     console.error('[webhook] business not found for phone_number_id:', inbound.phoneNumberId);
@@ -201,12 +201,84 @@ export async function POST(request: NextRequest) {
 
   let reply: string;
   try {
-    reply = await generateReply({ systemPrompt, history: chatHistory });
-    console.log('[webhook] Claude reply:', reply);
+    reply = await generateReply({
+      systemPrompt,
+      history: chatHistory,
+      onScheduleAppointment: async (args) => {
+        try {
+          // Buscar el servicio en la DB para obtener su id y duración
+          const { data: svc } = await supabase
+            .from('services')
+            .select('id, duration_minutes')
+            .eq('business_id', business.id)
+            .ilike('name', `%${args.service_name}%`)
+            .maybeSingle();
+
+          // Construir el timestamp combinando fecha + hora
+          const scheduledAt = new Date(`${args.date}T${args.time}:00`);
+
+          const { error: insertErr } = await supabase.from('appointments').insert({
+            business_id: business.id,
+            customer_id: customer.id,
+            conversation_id: conversation.id,
+            service_id: svc?.id ?? null,
+            service_name: args.service_name,
+            scheduled_at: scheduledAt.toISOString(),
+            duration_minutes: svc?.duration_minutes ?? 30,
+            status: 'confirmed',
+            notes: args.notes ?? null,
+          });
+
+          if (insertErr) {
+            console.error('[webhook] Appointment insert error:', insertErr.message);
+            return {
+              success: false,
+              confirmationMessage: 'No se pudo guardar la cita, pedile al cliente que llame directamente.',
+            };
+          }
+
+          console.log('[webhook] Appointment created:', args.service_name, args.date, args.time);
+          return {
+            success: true,
+            confirmationMessage: `Cita agendada exitosamente para ${args.service_name} el ${args.date} a las ${args.time}.`,
+          };
+        } catch (err) {
+          console.error('[webhook] Failed to create appointment:', err);
+          return {
+            success: false,
+            confirmationMessage: 'No se pudo guardar la cita, pedile al cliente que llame directamente.',
+          };
+        }
+      },
+    });
+
+    // Guardar respuesta si está vacía
+    if (!reply) {
+      console.warn('[webhook] AI returned empty reply — using fallback');
+      reply = `Disculpá, tuve un problemita técnico. ¿Me podés repetir lo que necesitás? 🙏`;
+    }
+
+    console.log('[webhook] AI reply:', reply.substring(0, 100));
   } catch (e) {
-    console.error('[webhook] generateReply failed:', e instanceof Error ? e.message : e);
-    // Devolver 200 para que Kapso no reintente (el mensaje ya quedó guardado)
-    return NextResponse.json({ status: 'ai-error' });
+    const errMsg = e instanceof Error ? e.message : String(e);
+    console.error('[webhook] generateReply failed:', errMsg);
+
+    // Enviar fallback al cliente en lugar de silencio
+    const fallback = business.whatsapp_phone
+      ? `Lo siento, estoy teniendo problemas técnicos. Escribinos directamente al ${business.whatsapp_phone} 🙏`
+      : `Lo siento, estoy teniendo problemas técnicos en este momento. Por favor intenta de nuevo en unos minutos 🙏`;
+
+    try {
+      await sendMessage({
+        to: inbound.fromPhone,
+        text: fallback,
+        phoneNumberId: inbound.phoneNumberId,
+      });
+    } catch (sendErr) {
+      console.error('[webhook] Could not send fallback message:', sendErr);
+    }
+
+    return NextResponse.json({ status: 'ai-error', error: errMsg });
   }
 
   // 9. Enviar respuesta y guardar en DB

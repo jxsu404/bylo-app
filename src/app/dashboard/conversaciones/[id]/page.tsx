@@ -116,6 +116,16 @@ export default function ConversationPage({ params }: { params: { id: string } })
     setToggling(false);
   }
 
+  async function closeConversation() {
+    if (!conversation || !confirm('¿Cerrar esta conversación? El bot no responderá más en este hilo.')) return;
+    const supabase = createClient();
+    await supabase
+      .from('conversations')
+      .update({ status: 'closed' })
+      .eq('id', params.id);
+    setConversation({ ...conversation, status: 'closed' });
+  }
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-mist">
@@ -182,6 +192,17 @@ export default function ConversationPage({ params }: { params: { id: string } })
             >
               {toggling ? '…' : conversation.status === 'bot' ? '🤖 Bot activo — tomar control' : conversation.status === 'human' ? '👤 Modo humano — devolver al bot' : 'Cerrado'}
             </button>
+
+            {/* Cerrar conversación */}
+            {conversation.status !== 'closed' && (
+              <button
+                onClick={closeConversation}
+                className="text-xs font-medium px-3 py-1.5 rounded-full border border-border text-stone hover:text-red-600 hover:border-red-300 transition-colors"
+                title="Cerrar conversación"
+              >
+                ✕ Cerrar
+              </button>
+            )}
           </div>
         </div>
       </header>

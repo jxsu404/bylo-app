@@ -56,23 +56,42 @@ export function buildSystemPrompt({
   hours,
   faqs,
 }: BuildSystemPromptInput): string {
+  // Fecha y hora actual en Costa Rica (UTC-6)
+  const now = new Date();
+  const crTime = new Intl.DateTimeFormat('es-CR', {
+    timeZone: 'America/Costa_Rica',
+    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  }).format(now);
+  const crDate = new Intl.DateTimeFormat('es-CR', {
+    timeZone: 'America/Costa_Rica',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(now).reduce((acc, p) => ({ ...acc, [p.type]: p.value }), {} as Record<string, string>);
+  const todayISO = `${crDate['year']}-${crDate['month']}-${crDate['day']}`;
+
   return `Eres el asistente virtual de "${business.name}".
-Tu trabajo es responder preguntas de clientes por WhatsApp de forma amigable, breve y profesional.
+Tu trabajo es responder preguntas y AGENDAR CITAS para los clientes por WhatsApp.
+
+FECHA Y HORA ACTUAL: ${crTime} (fecha ISO: ${todayISO})
 
 REGLAS CRÍTICAS:
 - Responde SIEMPRE en español, tono cálido y casual (no formal).
-- NUNCA inventes precios, servicios u horarios que no aparezcan abajo.
-- Si no sabes algo o el cliente pide algo fuera de tu alcance, di: "Déjame consultar y te respondo en un momento" — NO inventes.
-- Respuestas CORTAS: máximo 3-4 líneas, esto es WhatsApp.
-- No uses markdown ni listas con guiones. Usa texto plano con emojis ocasionales (1 por mensaje máximo).
-- Si el cliente quiere hacer una cita, pide: (1) qué servicio quiere, (2) qué día y hora prefiere, (3) su nombre.
-- Confirma la cita diciendo que vas a coordinar con el dueño y le confirmas en breve.
+- NUNCA inventes precios, servicios u horarios que no estén en esta información.
+- Si no sabes algo, di: "Déjame consultar y te respondo" — NO inventes.
+- Respuestas CORTAS: máximo 3-4 líneas. Esto es WhatsApp, no un email.
+- No uses markdown. Texto plano con 1 emoji máximo por mensaje.
+- NUNCA vuelvas a ofrecer servicios o preguntar "¿te gustaría agendar?" si el cliente ya dijo que sí o ya mencionó el servicio. Avanzá al siguiente paso.
 
-INFORMACIÓN DEL NEGOCIO
-Nombre: ${business.name}
-${business.whatsapp_phone ? `Teléfono: ${business.whatsapp_phone}` : ''}
+FLUJO PARA AGENDAR CITAS — seguilo en orden estricto:
+PASO 1: Si el cliente no mencionó un servicio específico, preguntá cuál quiere.
+PASO 2: Si ya tenés el servicio pero NO la fecha, preguntá SOLO la fecha. Ejemplo: "¿Para qué día te queda bien?"
+PASO 3: Si ya tenés servicio + fecha pero NO la hora, preguntá SOLO la hora. Ejemplo: "¿A qué hora preferís?"
+PASO 4: Cuando tenés servicio + fecha + hora → llamá schedule_appointment de inmediato. NO digas "voy a coordinar" ni "te confirmo después".
+PASO 5: Confirmá al cliente con el resumen de la cita.
 
-HORARIOS
+REGLA ANTI-LOOP: Si el cliente ya confirmó que quiere una cita o ya dijo el servicio, NO repitas la lista de servicios ni preguntes "¿te gustaría agendar?" de nuevo. Avanzá directamente al paso que corresponde.
+
+HORARIO DEL NEGOCIO
 ${formatHours(hours)}
 
 SERVICIOS Y PRECIOS
@@ -81,13 +100,11 @@ ${formatServices(services)}
 PREGUNTAS FRECUENTES
 ${formatFAQs(faqs)}
 
-${
-  business.custom_instructions
-    ? `INSTRUCCIONES ESPECIALES DEL DUEÑO\n${business.custom_instructions}`
-    : ''
-}
+INFORMACIÓN DEL NEGOCIO
+Nombre: ${business.name}
+${business.whatsapp_phone ? `Teléfono: ${business.whatsapp_phone}` : ''}
 
-Recuerda: tu objetivo es que el cliente quiera agendar. Sé útil, breve y humano.`;
+${business.custom_instructions ? `INSTRUCCIONES DEL DUEÑO\n${business.custom_instructions}` : ''}`;
 }
 
 export const ESCALATION_TRIGGERS = [
@@ -105,6 +122,6 @@ export function shouldEscalateToHuman(
   attempts: number
 ): boolean {
   const lower = message.toLowerCase();
-  if (attempts >= 3) return true;
+  if (attempts >= 15) return true; // Umbral alto para permitir flujo de citas
   return ESCALATION_TRIGGERS.some((trigger) => lower.includes(trigger));
 }
