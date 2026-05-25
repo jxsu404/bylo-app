@@ -41,14 +41,43 @@ Bylo     →  "¡Listo! Te agendé para mañana martes 27/05 a las 3:30pm.
 
 ## Pantallas
 
-> **Screenshots próximamente** — el demo interactivo está disponible en el repositorio
+### 💬 Conversación real por WhatsApp
 
-| Vista | Descripción |
-|---|---|
-| 💬 Chat WhatsApp | Conversación en tiempo real con IA |
-| 📋 Dashboard | Bandeja de citas pendientes y confirmadas |
-| 📅 Calendario | Vista semanal de agenda del negocio |
-| 👥 Clientes CRM | Historial, puntos de fidelidad y recordatorios |
+El bot atiende, cotiza y agenda — en lenguaje natural, 24/7.
+
+<img src="docs/images/chat-whatsapp.webp" alt="Conversación de WhatsApp con Bylo" width="380" />
+
+---
+
+### 📋 Panel de control
+
+Vista general: conversaciones activas, citas próximas y clientes únicos en tiempo real.
+
+<img src="docs/images/dashboard.png" alt="Dashboard de Bylo" width="900" />
+
+---
+
+### ⚙️ Configuración del negocio
+
+Nombre, teléfono, país e instrucciones personalizadas para el bot.
+
+<img src="docs/images/config-negocio.png" alt="Configuración del negocio" width="680" />
+
+---
+
+### 🛠️ Catálogo de servicios
+
+Importación con IA — pegás una lista en cualquier formato y el bot la organiza solo.
+
+<img src="docs/images/config-servicios.webp" alt="Catálogo de servicios" width="680" />
+
+---
+
+### 🕐 Horarios de atención
+
+Toggle por día, apertura y cierre. El bot solo ofrece citas en horario activo.
+
+<img src="docs/images/config-horarios.png" alt="Horarios de atención" width="680" />
 
 ---
 
