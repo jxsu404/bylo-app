@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
     .single();
 
   console.log('[webhook] phoneNumberId:', inbound.phoneNumberId, '| text:', inbound.text);
-  console.log('[webhook] GOOGLE_API_KEY set:', !!process.env.GOOGLE_API_KEY, '| model:', process.env.GEMINI_MODEL || 'gemini-2.0-flash');
+  console.log('[webhook] GOOGLE_API_KEY set:', !!process.env.GOOGLE_API_KEY, '| model:', process.env.GEMINI_MODEL || 'gemini-2.0-flash (default)');
 
   if (bizErr || !business) {
     console.error('[webhook] business not found for phone_number_id:', inbound.phoneNumberId);
@@ -170,11 +170,20 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ status: 'escalated' });
   }
 
-  // 6. Cargar contexto del negocio
-  const [{ data: services }, { data: hours }, { data: faqs }] = await Promise.all([
+  // 6. Cargar contexto del negocio + citas próximas (14 días)
+  const in14Days = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+  const [{ data: services }, { data: hours }, { data: faqs }, { data: upcomingAppointments }] = await Promise.all([
     supabase.from('services').select('*').eq('business_id', business.id).eq('active', true),
     supabase.from('business_hours').select('*').eq('business_id', business.id),
     supabase.from('faqs').select('*').eq('business_id', business.id).order('order_index'),
+    supabase
+      .from('appointments')
+      .select('scheduled_at, duration_minutes, service_name, status')
+      .eq('business_id', business.id)
+      .in('status', ['pending', 'confirmed'])
+      .gte('scheduled_at', new Date().toISOString())
+      .lte('scheduled_at', in14Days)
+      .order('scheduled_at', { ascending: true }),
   ]);
 
   // 7. Historial de conversación
@@ -197,6 +206,7 @@ export async function POST(request: NextRequest) {
     services: services ?? [],
     hours: hours ?? [],
     faqs: faqs ?? [],
+    appointments: upcomingAppointments ?? [],
   });
 
   let reply: string;

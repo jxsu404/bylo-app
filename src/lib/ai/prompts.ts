@@ -1,6 +1,13 @@
 import type { Business, Service, BusinessHours, FAQ } from '@/types';
 import { formatCRC } from '@/lib/utils';
 
+export interface AppointmentSlot {
+  scheduled_at: string;
+  duration_minutes: number;
+  service_name: string;
+  status: string;
+}
+
 const DAYS_ES = [
   'Lunes',
   'Martes',
@@ -18,6 +25,7 @@ function formatHours(hours: BusinessHours[]): string {
     .map((h) => {
       const day = DAYS_ES[h.day_of_week] || `Día ${h.day_of_week}`;
       if (h.is_closed) return `${day}: cerrado`;
+      if (!h.open_time || !h.close_time) return `${day}: abierto (horario por confirmar con el negocio)`;
       return `${day}: ${h.open_time} - ${h.close_time}`;
     })
     .join('\n');
@@ -43,11 +51,44 @@ function formatFAQs(faqs: FAQ[]): string {
     .join('\n\n');
 }
 
+function formatAppointments(appointments: AppointmentSlot[]): string {
+  if (!appointments.length) return 'No hay citas agendadas próximamente.';
+
+  // Agrupar por día
+  const byDay: Record<string, AppointmentSlot[]> = {};
+  for (const appt of appointments) {
+    const date = new Date(appt.scheduled_at);
+    const dayKey = new Intl.DateTimeFormat('es-CR', {
+      timeZone: 'America/Costa_Rica',
+      weekday: 'long', day: 'numeric', month: 'long',
+    }).format(date);
+    if (!byDay[dayKey]) byDay[dayKey] = [];
+    byDay[dayKey].push(appt);
+  }
+
+  return Object.entries(byDay).map(([day, slots]) => {
+    const slotLines = slots.map((s) => {
+      const time = new Intl.DateTimeFormat('es-CR', {
+        timeZone: 'America/Costa_Rica',
+        hour: '2-digit', minute: '2-digit',
+      }).format(new Date(s.scheduled_at));
+      const endDate = new Date(new Date(s.scheduled_at).getTime() + s.duration_minutes * 60000);
+      const endTime = new Intl.DateTimeFormat('es-CR', {
+        timeZone: 'America/Costa_Rica',
+        hour: '2-digit', minute: '2-digit',
+      }).format(endDate);
+      return `  ${time}-${endTime}: ${s.service_name}`;
+    }).join('\n');
+    return `${day}:\n${slotLines}`;
+  }).join('\n');
+}
+
 export interface BuildSystemPromptInput {
   business: Business;
   services: Service[];
   hours: BusinessHours[];
   faqs: FAQ[];
+  appointments?: AppointmentSlot[];
 }
 
 export function buildSystemPrompt({
@@ -55,6 +96,7 @@ export function buildSystemPrompt({
   services,
   hours,
   faqs,
+  appointments = [],
 }: BuildSystemPromptInput): string {
   // Fecha y hora actual en Costa Rica (UTC-6)
   const now = new Date();
@@ -75,11 +117,14 @@ Tu trabajo es responder preguntas y AGENDAR CITAS para los clientes por WhatsApp
 FECHA Y HORA ACTUAL: ${crTime} (fecha ISO: ${todayISO})
 
 REGLAS CRÍTICAS:
-- Responde SIEMPRE en español, tono cálido y casual (no formal).
+- Responde SIEMPRE en español, tono cálido y amable. Evitá slang excesivo como "mae", "tío", "bro" — usá un trato respetuoso y cercano, no informal extremo.
+- Si el cliente corrige tu tono, ajustalo de inmediato y continuá con la conversación sin seguir disculpándote repetidamente.
 - NUNCA inventes precios, servicios u horarios que no estén en esta información.
-- Si no sabes algo, di: "Déjame consultar y te respondo" — NO inventes.
+- Cuando pregunten por disponibilidad, usá el CALENDARIO DE CITAS que está abajo para ver qué horas ya están ocupadas. Un horario está disponible si no hay otra cita en ese bloque de tiempo. Si no hay citas en ese día, está completamente libre (dentro del horario del negocio).
+- Si te preguntan por un servicio que SÍ está en la lista (tinte, balayage, corte, etc.), respondé con confianza basándote en esa información.
+- Solo usá "Para eso te recomiendo llamar directamente" cuando pregunten algo que genuinamente no está en ninguna parte de esta información (ej: precios de productos externos, descuentos especiales, agenda de empleados específicos).
 - Respuestas CORTAS: máximo 3-4 líneas. Esto es WhatsApp, no un email.
-- No uses markdown. Texto plano con 1 emoji máximo por mensaje.
+- PROHIBIDO usar markdown: sin asteriscos, sin guiones como lista, sin negritas, sin cursivas. Solo texto plano y 1 emoji máximo por mensaje.
 - NUNCA vuelvas a ofrecer servicios o preguntar "¿te gustaría agendar?" si el cliente ya dijo que sí o ya mencionó el servicio. Avanzá al siguiente paso.
 
 FLUJO PARA AGENDAR CITAS — seguilo en orden estricto:
@@ -90,6 +135,7 @@ PASO 4: Cuando tenés servicio + fecha + hora → llamá schedule_appointment de
 PASO 5: Confirmá al cliente con el resumen de la cita.
 
 REGLA ANTI-LOOP: Si el cliente ya confirmó que quiere una cita o ya dijo el servicio, NO repitas la lista de servicios ni preguntes "¿te gustaría agendar?" de nuevo. Avanzá directamente al paso que corresponde.
+REGLA DE CONTEXTO: Cuando el cliente haga una pregunta nueva (ej: "¿qué día queda mejor?"), respondé ESA pregunta. No mezcles respuestas de temas anteriores. Si pregunta qué día sugerís, revisá el calendario y proponé el próximo día disponible dentro del horario del negocio.
 
 HORARIO DEL NEGOCIO
 ${formatHours(hours)}
@@ -99,6 +145,9 @@ ${formatServices(services)}
 
 PREGUNTAS FRECUENTES
 ${formatFAQs(faqs)}
+
+CALENDARIO DE CITAS (próximos 14 días)
+${formatAppointments(appointments)}
 
 INFORMACIÓN DEL NEGOCIO
 Nombre: ${business.name}

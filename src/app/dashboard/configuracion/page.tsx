@@ -171,11 +171,27 @@ function NegocioTab({ business, onSave }: { business: Business; onSave: (b: Busi
 
 const EMPTY_SERVICE = { name: '', price: '', duration_minutes: '', description: '', type: 'service' as const };
 
+interface ParsedService {
+  name: string;
+  price: number;
+  duration_minutes: number;
+  description: string | null;
+  type: 'service' | 'product';
+}
+
 function ServiciosTab({ services, onUpdate }: { services: Service[]; onUpdate: (s: Service[]) => void }) {
   const [editing, setEditing] = useState<Service | null>(null);
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState(EMPTY_SERVICE);
   const [saving, setSaving] = useState(false);
+
+  // Bulk import state
+  const [showBulk, setShowBulk] = useState(false);
+  const [bulkText, setBulkText] = useState('');
+  const [parsed, setParsed] = useState<ParsedService[] | null>(null);
+  const [parsing, setParsing] = useState(false);
+  const [bulkSaving, setBulkSaving] = useState(false);
+  const [parseError, setParseError] = useState('');
 
   async function saveNew() {
     setSaving(true);
@@ -215,6 +231,42 @@ function ServiciosTab({ services, onUpdate }: { services: Service[]; onUpdate: (
     if (res.ok) onUpdate(services.filter((s) => s.id !== id));
   }
 
+  async function parseWithAI() {
+    setParsing(true);
+    setParseError('');
+    setParsed(null);
+    const res = await fetch('/api/settings/services/parse', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: bulkText }),
+    });
+    const d = await res.json();
+    if (!res.ok) {
+      setParseError(d.error || 'Error al procesar');
+    } else {
+      setParsed(d.services);
+    }
+    setParsing(false);
+  }
+
+  async function saveBulk() {
+    if (!parsed?.length) return;
+    setBulkSaving(true);
+    const res = await fetch('/api/settings/services/bulk', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ services: parsed }),
+    });
+    if (res.ok) {
+      const d = await res.json();
+      onUpdate([...services, ...d.services]);
+      setShowBulk(false);
+      setBulkText('');
+      setParsed(null);
+    }
+    setBulkSaving(false);
+  }
+
   const grouped = {
     service: services.filter((s) => s.type === 'service'),
     product: services.filter((s) => s.type === 'product'),
@@ -222,6 +274,140 @@ function ServiciosTab({ services, onUpdate }: { services: Service[]; onUpdate: (
 
   return (
     <div className="space-y-6">
+
+      {/* ── Importar en masa ── */}
+      <div className="bylo-card overflow-hidden">
+        <button
+          onClick={() => { setShowBulk(!showBulk); setParsed(null); setParseError(''); }}
+          className="w-full flex items-center justify-between px-6 py-4 text-left hover:bg-mist transition-colors"
+        >
+          <div>
+            <p className="font-semibold text-sm">✨ Importar servicios con IA</p>
+            <p className="text-xs text-stone mt-0.5">Pegá una lista en cualquier formato y la IA la organiza sola</p>
+          </div>
+          <span className="text-stone text-lg">{showBulk ? '↑' : '↓'}</span>
+        </button>
+
+        {showBulk && (
+          <div className="px-6 pb-6 pt-2 border-t border-border space-y-4">
+            <div>
+              <label className="block text-xs font-semibold mb-2 text-stone">
+                Pegá tus servicios en cualquier formato — lista, tabla, texto libre
+              </label>
+              <textarea
+                className="bylo-input w-full h-48 resize-none font-mono text-sm"
+                placeholder={`Ejemplos de lo que podés pegar:\n\nCorte hombre - ₡5.000 - 30min\nTinte completo: 18000 colones, 90 minutos\nKeratina brasileña ₡35,000\n\nO simplemente:\nCorte, barba, tinte, manicure, pedicure`}
+                value={bulkText}
+                onChange={(e) => { setBulkText(e.target.value); setParsed(null); setParseError(''); }}
+              />
+            </div>
+
+            {parseError && (
+              <p className="text-sm text-red-500">{parseError}</p>
+            )}
+
+            {!parsed && (
+              <button
+                onClick={parseWithAI}
+                disabled={parsing || !bulkText.trim()}
+                className="bylo-btn-primary disabled:opacity-60"
+              >
+                {parsing ? '✨ Procesando con IA…' : '✨ Procesar con IA'}
+              </button>
+            )}
+
+            {/* Preview de servicios parseados */}
+            {parsed && parsed.length > 0 && (
+              <div className="space-y-3">
+                <p className="text-sm font-semibold">
+                  La IA encontró {parsed.length} servicios — revisá antes de guardar:
+                </p>
+                <div className="rounded-xl border border-border overflow-hidden">
+                  <table className="w-full text-sm">
+                    <thead className="bg-mist">
+                      <tr>
+                        <th className="text-left px-4 py-2 text-xs font-semibold text-stone">Nombre</th>
+                        <th className="text-left px-4 py-2 text-xs font-semibold text-stone">Precio</th>
+                        <th className="text-left px-4 py-2 text-xs font-semibold text-stone">Duración</th>
+                        <th className="text-left px-4 py-2 text-xs font-semibold text-stone hidden sm:table-cell">Descripción</th>
+                        <th className="px-4 py-2 text-xs font-semibold text-stone"></th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {parsed.map((s, i) => (
+                        <tr key={i} className="bg-white">
+                          <td className="px-4 py-2">
+                            <input
+                              className="bylo-input w-full text-sm py-1"
+                              value={s.name}
+                              onChange={(e) => setParsed(parsed.map((x, j) => j === i ? { ...x, name: e.target.value } : x))}
+                            />
+                          </td>
+                          <td className="px-4 py-2">
+                            <div className="flex items-center gap-1">
+                              <span className="text-stone text-xs">₡</span>
+                              <input
+                                type="number"
+                                className="bylo-input w-24 text-sm py-1"
+                                value={s.price}
+                                onChange={(e) => setParsed(parsed.map((x, j) => j === i ? { ...x, price: Number(e.target.value) } : x))}
+                              />
+                            </div>
+                          </td>
+                          <td className="px-4 py-2">
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="number"
+                                className="bylo-input w-16 text-sm py-1"
+                                value={s.duration_minutes}
+                                onChange={(e) => setParsed(parsed.map((x, j) => j === i ? { ...x, duration_minutes: Number(e.target.value) } : x))}
+                              />
+                              <span className="text-stone text-xs">min</span>
+                            </div>
+                          </td>
+                          <td className="px-4 py-2 hidden sm:table-cell">
+                            <input
+                              className="bylo-input w-full text-sm py-1"
+                              value={s.description ?? ''}
+                              onChange={(e) => setParsed(parsed.map((x, j) => j === i ? { ...x, description: e.target.value || null } : x))}
+                            />
+                          </td>
+                          <td className="px-4 py-2">
+                            <button
+                              onClick={() => setParsed(parsed.filter((_, j) => j !== i))}
+                              className="text-red-400 hover:text-red-600 text-xs"
+                            >
+                              ✕
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    onClick={saveBulk}
+                    disabled={bulkSaving}
+                    className="bylo-btn-primary disabled:opacity-60"
+                  >
+                    {bulkSaving ? 'Guardando…' : `Guardar ${parsed.length} servicios`}
+                  </button>
+                  <button
+                    onClick={() => { setParsed(null); setParseError(''); }}
+                    className="bylo-btn-secondary"
+                  >
+                    Volver a editar
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* ── Lista de servicios ── */}
       {(['service', 'product'] as const).map((type) => (
         <div key={type} className="bylo-card overflow-hidden">
           <div className="px-6 py-4 border-b border-border">
