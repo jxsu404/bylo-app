@@ -63,7 +63,7 @@ export default async function DashboardPage() {
         </div>
 
         {/* Stats + Conversaciones — se actualizan solos */}
-        <ConversationsList />
+        <ConversationsList businessId={business.id} />
       </div>
     </main>
   );
